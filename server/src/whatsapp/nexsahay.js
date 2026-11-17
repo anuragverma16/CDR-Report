@@ -57,7 +57,11 @@ export async function listSessions() {
   const body = await getJson('/sessions', 'List sessions', 10000);
   const sessions = Array.isArray(body.data) ? body.data : Array.isArray(body.data?.sessions) ? body.data.sessions : null;
   if (!sessions) throw new ProviderError('Nexsahay returned an unexpected sessions response. Check NEXSAHAY_API_BASE.', { retryable: false });
-  return sessions.filter((s) => shortSessionName(s.name).trim().toLowerCase() === TARGET_SESSION_NAME.toLowerCase());
+  // The gateway returns names like "[tenant-id] Controller" (the tenant prefix is stripped by shortSessionName),
+  // so accept the short name too, and always keep the session configured in NEXSAHAY_SESSION_ID / the panel.
+  const configuredId = config.whatsapp.nexsahay?.sessionId || '';
+  const names = new Set([TARGET_SESSION_NAME.toLowerCase(), TARGET_SESSION_NAME.replace(/^Nexsahay\s+/i, '').toLowerCase()]);
+  return sessions.filter((s) => (configuredId && s.id === configuredId) || names.has(shortSessionName(s.name).trim().toLowerCase()));
 }
 
 /** Single session incl. the QR data URL while it is pairing (status QR_READY). */
