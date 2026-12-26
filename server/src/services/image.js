@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
 import { config } from '../config.js';
-import { displayRow, layoutOf } from './aggregator.js';
+import { displayRow, layoutOf, talkRowTone } from './aggregator.js';
 import { renderReportSvgPng } from './reportSvg.js';
 
 dayjs.extend(utc);
@@ -18,13 +18,16 @@ export function renderReportHtml(report, { tz = 'Asia/Kolkata' } = {}) {
   const dispCells = (d) => (layout.dispositions ? `<td>${d.interested}</td><td class="yellow">${d.notInterested}</td><td class="yellow">${d.callBack}</td><td class="lgreen">${d.answeredDisp}</td>` : '');
   const rows = report.agents.map((a, i) => {
     const d = displayRow(a, av);
-    return `<tr class="${i % 2 === 0 ? 'alt' : ''}">
+    const tone = talkRowTone(a, av);
+    return `<tr class="${tone ? `tone-${tone}` : i % 2 === 0 ? 'alt' : ''}">
       <td class="agent">${esc(d.agent)}</td><td>${d.totalCalls}</td><td>${d.answered}</td><td>${d.missed}</td>
       <td class="talk">${d.talk}</td><td>${d.hold}</td><td>${d.wrap}</td>${dispCells(d)}</tr>`;
   }).join('');
   const t = displayRow(report.total, av);
   const rangeText = `${report.dateFrom} to ${report.dateTo}`;
   const period = report.dateFrom && report.dateTo && report.dateFrom !== report.dateTo && report.reportDate !== rangeText ? ` (${esc(rangeText)})` : '';
+  const hasTone = report.agents.some((a) => talkRowTone(a, av));
+  const talkLegend = hasTone ? `<div class="legend"><span><i style="background:#F08A85"></i>Talk time under 1:30 hr</span><span><i style="background:#6FCF86"></i>Talk time 1:30 hr and above</span></div>` : '';
   const footnotes = [...report.notes];
   if ([av.talk, av.hold, av.wrap].includes('partial')) footnotes.push('* Partial value — some counted calls had no value for this metric.');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
@@ -43,6 +46,13 @@ export function renderReportHtml(report, { tz = 'Asia/Kolkata' } = {}) {
   .s-dur { background: #2E9A57; font-size: 13px; }
   .s-disp { background: #84304F; font-size: 13px; }
   tr.alt td { background: #DCE9F7; }
+  /* whole row tinted by talk time; disposition cells keep their own yellow / light green */
+  tr.tone-red td:not(.yellow):not(.lgreen) { background: #F08A85; color: #111827; }
+  tr.tone-green td:not(.yellow):not(.lgreen) { background: #6FCF86; color: #111827; }
+  tr.tone-red td.talk, tr.tone-green td.talk { color: #14532d; }
+  .legend { display: flex; gap: 24px; align-items: center; justify-content: center; padding: 8px 16px; font-size: 13px; color: #1f2937; background: #ffffff; border-bottom: 1px solid #b7c7dd; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; }
   td.agent { text-align: left; font-weight: 700; }
   td.talk { color: #1B7A3E; font-weight: 700; }
   td.yellow, tr.alt td.yellow { background: #FFF2B3; }
@@ -52,6 +62,7 @@ export function renderReportHtml(report, { tz = 'Asia/Kolkata' } = {}) {
   .meta div { margin: 2px 0; white-space: normal; }
   </style></head><body><div id="report">
   <div class="title">${esc(report.title)} | Date: ${esc(report.reportDate)}${period}</div>
+  ${talkLegend}
   <table>
     <thead>
       <tr><th class="g-agent" rowspan="2">Agent</th><th class="g-vol" colspan="3">Call Volume</th><th class="g-dur" colspan="3">Duration</th>${layout.dispositions ? '<th class="g-disp" colspan="4">Dispositions</th>' : ''}</tr>

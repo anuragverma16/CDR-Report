@@ -169,6 +169,15 @@ export function buildReport({ records, sources, reportDate, dateFrom, dateTo, ty
   };
 }
 
+/** Agent rows are coloured by actual talk time: under 1:30 hr = red, 1:30 hr and above = green. */
+export const TALK_ROW_THRESHOLD_SEC = 90 * 60;
+
+/** 'red' | 'green' for an agent row's talk time, or null when talk time is not available. */
+export function talkRowTone(row, availability) {
+  if (availability.talk === 'none' || row.talkSec == null) return null;
+  return row.talkSec >= TALK_ROW_THRESHOLD_SEC ? 'green' : 'red';
+}
+
 /** Values exactly as displayed in the HTML table, PNG and messages. */
 export function displayRow(row, availability) {
   const dur = (m, v) => (availability[m] === 'none' ? 'N/A' : formatDuration(v) + (availability[m] === 'partial' ? '*' : ''));

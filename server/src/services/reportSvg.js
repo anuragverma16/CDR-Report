@@ -2,7 +2,7 @@ import { Resvg } from '@resvg/resvg-js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
 import timezone from 'dayjs/plugin/timezone.js';
-import { displayRow, layoutOf } from './aggregator.js';
+import { displayRow, layoutOf, talkRowTone } from './aggregator.js';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -16,9 +16,11 @@ const PAD = 16;
 const ROW_H = 36;
 const HEAD_H = 34;
 const TITLE_H = 44;
+const LEGEND_H = 30;
 const META_LINE_H = 20;
 const C = {
   title: '#203B68', border: '#b7c7dd', alt: '#DCE9F7', yellow: '#FFF2B3', lgreen: '#D8F0DC', talk: '#1B7A3E',
+  red: '#F08A85', green: '#6FCF86',
   groups: { agent: '#203B68', vol: '#3278B8', dur: '#218346', disp: '#68223F' },
   subs: { vol: '#4A8CC9', dur: '#2E9A57', disp: '#84304F' },
   meta: '#f6f8fb', metaText: '#4b5b73', white: '#ffffff', ink: '#1f2937',
@@ -32,6 +34,7 @@ export function buildReportSvg(report, { tz = 'Asia/Kolkata' } = {}) {
   const av = report.availability;
   const layout = layoutOf(report);
   const rows = report.agents.map((a) => displayRow(a, av));
+  const tones = report.agents.map((a) => talkRowTone(a, av));
   const total = displayRow(report.total, av);
   const cells = (d) => [d.totalCalls, d.answered, d.missed, d.talk, d.hold, d.wrap, ...(layout.dispositions ? [d.interested, d.notInterested, d.callBack, d.answeredDisp] : [])];
   const subHeaders = ['Total Calls', 'Answered', 'Missed', 'Actual Talk Time', layout.holdLabel, layout.wrapLabel, ...(layout.dispositions ? ['Interested', 'Not Interested', 'Call Back', 'Answered (Disp)'] : [])];
@@ -67,8 +70,21 @@ export function buildReportSvg(report, { tz = 'Asia/Kolkata' } = {}) {
   rect(0, 0, width, TITLE_H, C.title);
   text(0, 0, width, TITLE_H, titleText, { bold: true, size: 22, fill: C.white });
 
-  // Header row 1: group labels
+  // Talk-time legend (only when some agent row has a talk time)
   let y = TITLE_H;
+  if (tones.some(Boolean)) {
+    rect(0, y, width, LEGEND_H, C.white);
+    const legend = [['Talk time under 1:30 hr', C.red], ['Talk time 1:30 hr and above', C.green]];
+    let lx = width / 2 - 200;
+    for (const [label, color] of legend) {
+      out.push(`<rect x="${lx}" y="${y + LEGEND_H / 2 - 7}" width="14" height="14" rx="3" fill="${color}"/>`);
+      out.push(`<text x="${lx + 22}" y="${y + LEGEND_H / 2}" font-size="13" fill="${C.ink}" dominant-baseline="central">${esc(label)}</text>`);
+      lx += 260;
+    }
+    y += LEGEND_H;
+  }
+
+  // Header row 1: group labels
   rect(0, y, agentW, HEAD_H * 2, C.groups.agent);
   text(0, y, agentW, HEAD_H * 2, 'Agent', { bold: true, size: 16, fill: C.white });
   for (const g of groups) {
@@ -91,14 +107,17 @@ export function buildReportSvg(report, { tz = 'Asia/Kolkata' } = {}) {
   // Body rows
   y += HEAD_H;
   rows.forEach((r, i) => {
-    const base = i % 2 === 0 ? C.alt : C.white;
+    const tone = tones[i];
+    // whole row tinted by talk time: red under 1:30 hr, green at 1:30 hr and above
+    const base = tone === 'green' ? C.green : tone === 'red' ? C.red : i % 2 === 0 ? C.alt : C.white;
     let cx = agentW;
     rect(0, y, agentW, ROW_H, base);
     text(0, y, agentW, ROW_H, r.agent, { bold: true, anchor: 'start' });
     cells(r).forEach((v, c) => {
       const fill = dispFill(layout, c) ?? base;
       rect(cx, y, colW[c], ROW_H, fill);
-      text(cx, y, colW[c], ROW_H, v, { fill: c === 3 ? C.talk : C.ink, bold: c === 3 });
+      const onTint = tone !== null && tone !== undefined;
+      text(cx, y, colW[c], ROW_H, v, { fill: c === 3 ? (onTint ? '#14532d' : C.talk) : C.ink, bold: c === 3 });
       cx += colW[c];
     });
     y += ROW_H;
