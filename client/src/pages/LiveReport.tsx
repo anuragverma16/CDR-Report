@@ -29,6 +29,13 @@ function ago(iso: string, now: number) {
   return `${Math.floor(s / 3600)}h ago`;
 }
 
+/** Ticks once a second on its own, so the rest of the page does not re-render every second. */
+function AgoLabel({ iso }: { iso: string }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  return <>{ago(iso, now)}</>;
+}
+
 function Step({ n, title, state, children }: { n: number; title: string; state: 'done' | 'active' | 'idle'; children?: ReactNode }) {
   const ring = state === 'done' ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400' : state === 'active' ? 'border-accent/50 bg-accent/15 text-accent' : 'border-slate-300 bg-slate-100 text-slate-500';
   return (
@@ -68,7 +75,6 @@ export default function LiveReport() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<FetchResult | null>(null);
-  const [now, setNow] = useState(Date.now());
   const busyRef = useRef(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -77,7 +83,6 @@ export default function LiveReport() {
     try { setStatus(await api.get<LiveStatus>('/live/status')); setStatusError(''); } catch (e) { setStatusError(errMsg(e)); }
   }, []);
   useEffect(() => { loadStatus(); }, [loadStatus]);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
 
   // A fetch asked for while one is running (e.g. right after an export upload) runs again once it finishes,
   // so the shown report always reflects everything uploaded before the request.
@@ -172,7 +177,7 @@ export default function LiveReport() {
                   {busy ? <><RefreshCw className="h-5 w-5 animate-spin" /> Fetching live data…</> : <><Database className="h-5 w-5" /> {result ? 'Fetch again' : 'Fetch live report'}</>}
                 </button>
               : <Alert kind="info">Only managers and admins can fetch and send reports.</Alert>}
-            {result && <span className="flex items-center gap-1.5 text-sm text-slate-500"><Clock3 className="h-4 w-4" /> Last fetched {new Date(result.fetchedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} · {ago(result.fetchedAt, now)}{refreshMin > 0 && <Badge tone="green">auto · {refreshMin}m</Badge>}</span>}
+            {result && <span className="flex items-center gap-1.5 text-sm text-slate-500"><Clock3 className="h-4 w-4" /> Last fetched {new Date(result.fetchedAt).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata' })} · <AgoLabel iso={result.fetchedAt} />{refreshMin > 0 && <Badge tone="green">auto · {refreshMin}m</Badge>}</span>}
           </div>
           {error && <div className="mt-4"><Alert kind="error">{error}</Alert></div>}
           {result?.reused && !error && <p className="mt-3 text-xs text-slate-500">No new calls since the previous fetch. Showing the same report.</p>}
